@@ -409,6 +409,18 @@ body:not(.view-home) .wrap{padding-bottom:60px}
 .plan-total .n{font-family:var(--display);font-weight:800;font-size:30px;color:var(--pink)}
 .plan-total .n.good{color:var(--green)}
 
+/* ---------- sales report ---------- */
+.rep-drop{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;border:2.5px dashed var(--pink);border-radius:18px;padding:26px 16px;background:var(--pink-soft);cursor:pointer;transition:background .2s}
+.rep-drop:hover,.rep-drop.over{background:#fbd0ea}
+.rep-drop-ic{font-size:30px}.rep-drop b{font-family:var(--display);color:var(--pink-deep)}.rep-drop small{color:var(--muted)}
+.rep-rates{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.rep-rates label{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px;color:var(--muted)}
+.rep-notes{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14.5px}
+.rep-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:var(--muted)}
+.rep-legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-1px}
+.rep-svg{width:100%;height:auto;display:block}.rep-svg text{font-family:var(--body);fill:var(--muted)}
+.rep-svg .lbl{font-weight:700;fill:var(--ink)}
+.rep-k .v small{font-size:13px;color:var(--muted);font-weight:700}
 /* ---------- history ---------- */
 .table-wrap{overflow-x:auto;border-radius:14px;border:1px solid var(--line)}
 table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:560px}
@@ -548,6 +560,7 @@ details.acc[open] summary::after{content:"\2212"}
         <button type="button" class="tab" role="tab" aria-selected="false" data-view="hour"><span class="tab-ic">🎮 </span>Hour by hour</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-view="sales"><span class="tab-ic">💰 </span>Sales</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-view="stats"><span class="tab-ic">📈 </span>Stats</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-view="report"><span class="tab-ic">📊 </span>Report</button>
       </nav>
       <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings">⚙️</button>
     </header>
@@ -780,6 +793,46 @@ details.acc[open] summary::after{content:"\2212"}
       </details>
     </div>
 
+    <div id="reportView" class="view" hidden>
+      <div class="card enter">
+        <div class="card-head"><h2 class="card-title"><span class="em">📊</span> Sales report</h2><span class="pill info" id="repFile">No file yet</span></div>
+        <p class="hint" style="margin:0">Upload your sales export (.xlsx or .csv). It's read on this device only; nothing is sent anywhere. Customer names aren't kept.</p>
+        <label class="rep-drop" id="repDrop" tabindex="0">
+          <input type="file" id="repInput" accept=".xlsx,.csv" hidden>
+          <span class="rep-drop-ic">📂</span><b>Drop your file here or click to choose</b><small>Needs: Sign Up Date, Sales Method, Tco Code, Site Address, Account No</small>
+        </label>
+        <span class="error-msg" id="repErr"></span>
+        <details class="acc"><summary>Pay rates used</summary><div class="acc-body rep-rates">
+          <label>📨 Quote (Online) <input type="number" min="0" step="0.5" data-rr="quote"></label>
+          <label>📞 Phone (Inbound) <input type="number" min="0" step="0.5" data-rr="phone"></label>
+          <label>🔋 ZeroHero (any method) <input type="number" min="0" step="0.5" data-rr="zh"></label>
+          <p class="hint" style="margin:0;grid-column:1/-1">Each line in the file (one NMI or MIRN) counts once. ZeroHero plans pay the ZeroHero rate, others pay by sales method.</p>
+        </div></details>
+      </div>
+      <div id="repOut" hidden>
+        <div class="card enter">
+          <div class="card-head"><h2 class="card-title"><span class="em">⭐</span> Highlights</h2><select id="repMonth" class="sel" aria-label="Choose month"></select></div>
+          <div class="stat-grid" id="repKpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
+          <ul class="rep-notes" id="repNotes"></ul>
+        </div>
+        <div class="card enter">
+          <div class="card-head"><h2 class="card-title"><span class="em">📈</span> Sign-ups by month</h2><div class="rep-legend" id="repLegend1"></div></div>
+          <div id="repTypeChart"></div>
+        </div>
+        <div class="card enter">
+          <div class="card-head"><h2 class="card-title"><span class="em">💵</span> Pay by month</h2></div>
+          <div id="repPayChart"></div>
+        </div>
+        <div class="card enter">
+          <div class="card-head"><h2 class="card-title"><span class="em">🗺️</span> State sign-ups</h2><div class="rep-legend" id="repLegend2"></div></div>
+          <div id="repStateChart"></div>
+        </div>
+        <div class="card enter">
+          <div class="card-head"><h2 class="card-title"><span class="em">📚</span> Month table</h2></div>
+          <div class="table-wrap"><table style="min-width:640px"><thead><tr><th>Month</th><th>Sign-ups</th><th>Customers</th><th>📞 Phone</th><th>📨 Quote</th><th>🔋 ZeroHero</th><th>VIC</th><th>NSW</th><th>QLD</th><th>SA</th><th>Closed</th><th>Pay</th></tr></thead><tbody id="repTable"></tbody></table></div>
+        </div>
+      </div>
+    </div>
     <div id="statsView" class="view" hidden>
       <div class="card enter">
         <div class="card-head"><h2 class="card-title"><span class="em">📈</span> Month by month</h2></div>
@@ -2984,7 +3037,7 @@ function backupReminder(){
 }
 
 /* ================= Site shell: pages, home snapshot, guide ================= */
-var VIEWS = ["home","hour","sales","stats"];
+var VIEWS = ["home","hour","sales","stats","report"];
 function fillDynamicText(){
   var set = function(cls, v){ Array.prototype.forEach.call(document.querySelectorAll(cls), function(el){ el.textContent = v; }); };
   set(".js-goal", state.goal); set(".js-perhour", round1(perHourTarget())); set(".js-std", standardHours()); set(".js-sat", state.saturdayHours);
@@ -3020,7 +3073,7 @@ function showView(v, scrollTo){
   VIEWS.forEach(function(id){ document.getElementById(id + "View").hidden = id !== v; });
   Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(b){ var on = b.getAttribute("data-view") === v; b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
   fillDynamicText();
-  if(v === "stats") renderStatsPage(); else if(v === "hour") renderGame(); else if(v === "sales") renderSales();
+  if(v === "stats") renderStatsPage(); else if(v === "hour") renderGame(); else if(v === "sales") renderSales(); else if(v === "report" && window.renderReport) renderReport();
   try{ history.replaceState(null, "", "#" + v); }catch(e){}
   if(scrollTo){
     setTimeout(function(){ var el = document.getElementById(scrollTo); if(el) el.scrollIntoView({behavior:"smooth", block:"start"}); }, 60);
@@ -3408,6 +3461,176 @@ renderAll();
 checkNewBadges(firstRun);
 setInterval(gameClockTick, 20000);
 backupReminder();
+/* ================= Sales report (upload a sales export) ================= */
+(function(){
+var RKEY = "wuSalesReportV1", REP = null;
+var COL = {phone:"#ec008c", quote:"#fbae47", zh:"#1aa260"};
+var SCOL = {VIC:"#ec008c", NSW:"#f45d67", QLD:"#fbae47", SA:"#7a4bd1", Other:"#b9a3b0"};
+var STATES = ["VIC","NSW","QLD","SA"];
+function load(){ try{ REP = JSON.parse(localStorage.getItem(RKEY) || "null"); }catch(e){ REP = null; } }
+function store(){ try{ localStorage.setItem(RKEY, JSON.stringify(REP)); }catch(e){} }
+function rates(){ var r = (REP && REP.rates) || {}; return {quote: r.quote != null ? +r.quote : 6, phone: r.phone != null ? +r.phone : 10, zh: r.zh != null ? +r.zh : 20}; }
+var esc2 = function(t){ return String(t).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); };
+
+/* --- tiny xlsx reader (zip + XML) --- */
+async function inflate(u8){ var ds = new DecompressionStream("deflate-raw"); var s = new Blob([u8]).stream().pipeThrough(ds); return new Uint8Array(await new Response(s).arrayBuffer()); }
+async function unzip(buf){
+  var u8 = new Uint8Array(buf), dv = new DataView(buf), e = u8.length - 22;
+  while(e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if(e < 0) throw new Error("Not a valid .xlsx file");
+  var n = dv.getUint16(e + 10, true), p = dv.getUint32(e + 16, true), out = {}, td = new TextDecoder();
+  for(var i = 0; i < n; i++){
+    var meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), fl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    var name = td.decode(u8.subarray(p + 46, p + 46 + fl));
+    out[name] = {meth:meth, csz:csz, lo:lo};
+    p += 46 + fl + xl + cl;
+  }
+  return async function(name){
+    var f = out[name]; if(!f) return null;
+    var s = f.lo + 30 + dv.getUint16(f.lo + 26, true) + dv.getUint16(f.lo + 28, true), raw = u8.subarray(s, s + f.csz);
+    return td.decode(f.meth === 0 ? raw : await inflate(raw));
+  };
+}
+function colIdx(ref){ var m = /^[A-Z]+/.exec(ref)[0], n = 0; for(var i = 0; i < m.length; i++) n = n * 26 + m.charCodeAt(i) - 64; return n - 1; }
+async function readXlsx(buf){
+  var get = await unzip(buf), P = new DOMParser();
+  var ss = [], sx = await get("xl/sharedStrings.xml");
+  if(sx){ var sd = P.parseFromString(sx, "application/xml").getElementsByTagName("si"); for(var i = 0; i < sd.length; i++){ var ts = sd[i].getElementsByTagName("t"), t = ""; for(var j = 0; j < ts.length; j++) t += ts[j].textContent; ss.push(t); } }
+  var wb = await get("xl/workbook.xml"), rel = await get("xl/_rels/workbook.xml.rels"), path = "xl/worksheets/sheet1.xml";
+  try{ var rid = P.parseFromString(wb, "application/xml").getElementsByTagName("sheet")[0].getAttribute("r:id"); var rs = P.parseFromString(rel, "application/xml").getElementsByTagName("Relationship");
+    for(var k = 0; k < rs.length; k++) if(rs[k].getAttribute("Id") === rid){ var tg = rs[k].getAttribute("Target").replace(/^\/?xl\//, "").replace(/^\//, ""); path = "xl/" + tg; } }catch(e){}
+  var sh = await get(path); if(!sh) throw new Error("Couldn't find the first sheet");
+  var rows = [], rr = P.parseFromString(sh, "application/xml").getElementsByTagName("row");
+  for(var r = 0; r < rr.length; r++){
+    var cs = rr[r].getElementsByTagName("c"), row = [];
+    for(var c = 0; c < cs.length; c++){
+      var el = cs[c], t2 = el.getAttribute("t"), v = el.getElementsByTagName("v")[0], val = v ? v.textContent : "";
+      if(t2 === "s") val = ss[+val]; else if(t2 === "inlineStr"){ var is = el.getElementsByTagName("t")[0]; val = is ? is.textContent : ""; }
+      row[colIdx(el.getAttribute("r"))] = val;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+function readCsv(txt){
+  var rows = [], row = [], f = "", q = false;
+  for(var i = 0; i < txt.length; i++){ var ch = txt[i];
+    if(q){ if(ch === '"'){ if(txt[i + 1] === '"'){ f += '"'; i++; } else q = false; } else f += ch; }
+    else if(ch === '"') q = true; else if(ch === ","){ row.push(f); f = ""; } else if(ch === "\n" || ch === "\r"){ if(ch === "\r" && txt[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; } else f += ch; }
+  if(f || row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
+function toMonth(v){
+  if(v == null || v === "") return null;
+  if(/^\d+(\.\d+)?$/.test(String(v))){ var d = new Date(Math.round((+v - 25569) * 86400000)); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0"); }
+  var s = String(v), m;
+  if((m = /^(\d{4})-(\d{1,2})/.exec(s))) return m[1] + "-" + m[2].padStart(2, "0");
+  if((m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(s))){ var y = m[3].length === 2 ? "20" + m[3] : m[3]; return y + "-" + m[2].padStart(2, "0"); }
+  var d2 = new Date(s); return isNaN(d2) ? null : d2.getFullYear() + "-" + String(d2.getMonth() + 1).padStart(2, "0");
+}
+function summarise(rows, fileName){
+  var hi = rows.findIndex(function(r){ return r && r.some(function(x){ return /sign\s*up\s*date/i.test(x || ""); }); });
+  if(hi < 0) throw new Error("Couldn't find a 'Sign Up Date' column");
+  var H = rows[hi].map(function(x){ return String(x || "").trim().toLowerCase(); });
+  function ix(re){ return H.findIndex(function(h){ return re.test(h); }); }
+  var cD = ix(/sign\s*up\s*date/), cM = ix(/sales\s*method/), cT = ix(/tco|plan/), cA = ix(/site\s*address|address/), cN = ix(/account\s*no/), cS = ix(/status/);
+  if(cM < 0 || cT < 0) throw new Error("Needs 'Sales Method' and 'Tco Code' columns");
+  var months = {};
+  for(var i = hi + 1; i < rows.length; i++){
+    var r = rows[i]; if(!r || !r[cD]) continue;
+    var mo = toMonth(r[cD]); if(!mo) continue;
+    var M = months[mo] || (months[mo] = {n:0, phone:0, quote:0, zh:0, zhPhone:0, zhQuote:0, gas:0, closed:0, st:{}, accts:{}});
+    var plan = String(r[cT] || "").toUpperCase(), meth = String(r[cM] || "").toLowerCase();
+    var online = /online|quote|web/.test(meth), zh = plan.indexOf("ZEROHERO") >= 0;
+    M.n++;
+    if(zh){ M.zh++; if(online) M.zhQuote++; else M.zhPhone++; } else if(online) M.quote++; else M.phone++;
+    if(plan.indexOf("GAS") >= 0) M.gas++;
+    if(cS >= 0 && /closed/i.test(r[cS] || "")) M.closed++;
+    var sm = /\b(VIC|NSW|QLD|SA|ACT|TAS|WA|NT)\s+\d{4}\s*$/i.exec(String(cA >= 0 ? r[cA] || "" : "")), st = sm ? sm[1].toUpperCase() : "Other";
+    if(STATES.indexOf(st) < 0) st = "Other";
+    M.st[st] = (M.st[st] || 0) + 1;
+    if(cN >= 0 && r[cN]) M.accts[r[cN]] = 1;
+  }
+  Object.keys(months).forEach(function(k){ months[k].cust = Object.keys(months[k].accts).length || null; delete months[k].accts; });
+  if(!Object.keys(months).length) throw new Error("No sign-up rows found");
+  return {file:fileName, at:Date.now(), months:months, rates:(REP && REP.rates) || null};
+}
+async function handle(file){
+  var err = document.getElementById("repErr"); err.textContent = "";
+  try{
+    var rows = /\.csv$/i.test(file.name) ? readCsv(await file.text()) : await readXlsx(await file.arrayBuffer());
+    REP = summarise(rows, file.name); store(); REP.sel = "all"; render();
+    toast("Loaded " + file.name);
+  }catch(e){ err.textContent = (e && e.message) || "Couldn't read that file"; }
+}
+var MN = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function mLabel(k){ var p = k.split("-"); return MN[+p[1] - 1] + " " + p[0].slice(2); }
+function payM(M){ var R = rates(); return M.phone * R.phone + M.quote * R.quote + M.zh * R.zh; }
+function sumMonths(keys){ var o = {n:0, phone:0, quote:0, zh:0, zhPhone:0, zhQuote:0, gas:0, closed:0, st:{}, cust:0};
+  keys.forEach(function(k){ var M = REP.months[k]; ["n","phone","quote","zh","zhPhone","zhQuote","gas","closed"].forEach(function(f){ o[f] += M[f] || 0; }); o.cust += M.cust || 0; Object.keys(M.st).forEach(function(s){ o.st[s] = (o.st[s] || 0) + M.st[s]; }); });
+  return o; }
+function stack(keys, series, getter, H){
+  var W = 640, padL = 34, padB = 26, top = 14, bw = Math.min(64, (W - padL) / keys.length * .62), step = (W - padL) / keys.length;
+  var tot = keys.map(function(k){ return series.reduce(function(a, s){ return a + getter(k, s); }, 0); }), mx = Math.max.apply(null, tot.concat([1]));
+  var nice = Math.pow(10, Math.floor(Math.log10(mx))), max = Math.ceil(mx / nice) * nice, h = H - padB - top, g = "";
+  for(var t = 0; t <= 4; t++){ var yv = max * t / 4, y = top + h - h * t / 4; g += '<line x1="' + padL + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#f0dbe7"/><text x="' + (padL - 6) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11">' + Math.round(yv) + '</text>'; }
+  keys.forEach(function(k, i){
+    var x = padL + step * i + (step - bw) / 2, y = top + h;
+    series.forEach(function(s){ var v = getter(k, s), bh = h * v / max; if(!v) return; y -= bh;
+      g += '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + Math.max(0, bh - 1.5) + '" rx="4" fill="' + s.c + '"><title>' + mLabel(k) + " · " + s.l + ": " + v + '</title></rect>';
+      if(bh > 15) g += '<text x="' + (x + bw / 2) + '" y="' + (y + bh / 2 + 4) + '" text-anchor="middle" font-size="11" style="fill:#fff;font-weight:700">' + v + '</text>'; });
+    g += '<text class="lbl" x="' + (x + bw / 2) + '" y="' + (y - 5) + '" text-anchor="middle" font-size="12">' + tot[i] + '</text>';
+    g += '<text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="12">' + mLabel(k) + '</text>';
+  });
+  return '<svg class="rep-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img">' + g + '</svg>';
+}
+function legend(series){ return series.map(function(s){ return '<span><i style="background:' + s.c + '"></i>' + s.l + '</span>'; }).join(""); }
+function render(){
+  var R = rates();
+  Array.prototype.forEach.call(document.querySelectorAll("[data-rr]"), function(i){ if(document.activeElement !== i) i.value = R[i.getAttribute("data-rr")]; });
+  var out = document.getElementById("repOut");
+  if(!REP || !REP.months){ out.hidden = true; document.getElementById("repFile").textContent = "No file yet"; return; }
+  out.hidden = false;
+  document.getElementById("repFile").textContent = "📄 " + REP.file;
+  var keys = Object.keys(REP.months).sort(), sel = document.getElementById("repMonth"), cur = REP.sel || "all";
+  sel.innerHTML = '<option value="all">All months</option>' + keys.map(function(k){ return '<option value="' + k + '">' + mLabel(k) + '</option>'; }).join(""); sel.value = cur;
+  var S = sumMonths(cur === "all" ? keys : [cur]), pay = S.phone * R.phone + S.quote * R.quote + S.zh * R.zh;
+  function k(l, v, sub){ return '<div class="stat"><span class="stat-label">' + l + '</span><span class="stat-value">' + v + (sub ? ' <small>' + sub + '</small>' : '') + '</span></div>'; }
+  function pc(n){ return S.n ? Math.round(n / S.n * 100) + "%" : "0%"; }
+  document.getElementById("repKpis").innerHTML = k("Sign-ups", S.n, S.cust ? S.cust + " customers" : "") + k("📞 Phone", S.phone, pc(S.phone)) + k("📨 Quote", S.quote, pc(S.quote)) + k("🔋 ZeroHero", S.zh, pc(S.zh)) + k("💵 Pay", money(pay), "") + k("Closed", S.closed, pc(S.closed));
+  // highlights
+  var notes = [], byPay = keys.map(function(x){ return [x, payM(REP.months[x])]; }).sort(function(a, b){ return b[1] - a[1]; });
+  var topSt = Object.keys(S.st).sort(function(a, b){ return S.st[b] - S.st[a]; });
+  if(topSt.length) notes.push("<b>" + topSt[0] + "</b> is your biggest state: " + S.st[topSt[0]] + " sign-ups (" + pc(S.st[topSt[0]]) + ")" + (topSt[1] ? ", then " + topSt[1] + " (" + pc(S.st[topSt[1]]) + ")." : "."));
+  notes.push("Phone sign-ups paid <b>" + money(S.phone * R.phone) + "</b>, quotes <b>" + money(S.quote * R.quote) + "</b>, ZeroHero <b>" + money(S.zh * R.zh) + "</b>.");
+  if(S.zh) notes.push("ZeroHero: " + S.zhPhone + " over the phone, " + S.zhQuote + " from quotes.");
+  if(cur === "all" && keys.length > 1){
+    notes.push("Best month for pay: <b>" + mLabel(byPay[0][0]) + "</b> (" + money(byPay[0][1]) + "). Lowest: " + mLabel(byPay[byPay.length - 1][0]) + " (" + money(byPay[byPay.length - 1][1]) + ").");
+    var a = REP.months[keys[keys.length - 2]], b = REP.months[keys[keys.length - 1]];
+    function ch(x, y){ var d = y - x; return (d >= 0 ? "▲ " : "▼ ") + Math.abs(d); }
+    notes.push(mLabel(keys[keys.length - 1]) + " vs " + mLabel(keys[keys.length - 2]) + ": phone " + ch(a.phone, b.phone) + ", quotes " + ch(a.quote, b.quote) + ", ZeroHero " + ch(a.zh, b.zh) + ". (Check if the last month is a full month.)");
+  }
+  document.getElementById("repNotes").innerHTML = notes.map(function(n){ return "<li>" + n + "</li>"; }).join("");
+  var TS = [{k:"phone", l:"📞 Phone", c:COL.phone}, {k:"quote", l:"📨 Quote", c:COL.quote}, {k:"zh", l:"🔋 ZeroHero", c:COL.zh}];
+  document.getElementById("repLegend1").innerHTML = legend(TS);
+  document.getElementById("repTypeChart").innerHTML = stack(keys, TS, function(m, s){ return REP.months[m][s.k]; }, 260);
+  var PS = [{k:"phone", l:"Phone", c:COL.phone, r:R.phone}, {k:"quote", l:"Quote", c:COL.quote, r:R.quote}, {k:"zh", l:"ZeroHero", c:COL.zh, r:R.zh}];
+  document.getElementById("repPayChart").innerHTML = stack(keys, PS, function(m, s){ return REP.months[m][s.k] * s.r; }, 260).replace(/(<text class="lbl"[^>]*>)(\d+)/g, function(_, a, v){ return a + "$" + (+v).toLocaleString(); });
+  var SS = STATES.concat(["Other"]).filter(function(s){ return keys.some(function(m){ return REP.months[m].st[s]; }); }).map(function(s){ return {k:s, l:s, c:SCOL[s]}; });
+  document.getElementById("repLegend2").innerHTML = legend(SS);
+  document.getElementById("repStateChart").innerHTML = stack(keys, SS, function(m, s){ return REP.months[m].st[s.k] || 0; }, 260);
+  document.getElementById("repTable").innerHTML = keys.map(function(x){ var M = REP.months[x]; return '<tr><td><b>' + mLabel(x) + '</b></td><td>' + M.n + '</td><td>' + (M.cust || "–") + '</td><td>' + M.phone + '</td><td>' + M.quote + '</td><td>' + M.zh + '</td>' + STATES.map(function(s){ return '<td>' + (M.st[s] || 0) + '</td>'; }).join("") + '<td>' + M.closed + '</td><td><b>' + money(payM(M)) + '</b></td></tr>'; }).join("");
+}
+window.renderReport = function(){ if(REP === null) load(); render(); };
+var inp = document.getElementById("repInput"), drop = document.getElementById("repDrop");
+inp.addEventListener("change", function(){ if(inp.files[0]) handle(inp.files[0]); inp.value = ""; });
+drop.addEventListener("keydown", function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); inp.click(); } });
+["dragenter","dragover"].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.add("over"); }); });
+["dragleave","drop"].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.remove("over"); }); });
+drop.addEventListener("drop", function(e){ var f = e.dataTransfer.files[0]; if(f) handle(f); });
+document.getElementById("repMonth").addEventListener("change", function(){ REP.sel = this.value; render(); });
+document.getElementById("reportView").addEventListener("input", function(e){ var a = e.target.getAttribute("data-rr"); if(!a) return; if(!REP) REP = {months:null}; REP.rates = Object.assign(rates(), {}); REP.rates[a] = Math.max(0, +e.target.value || 0); store(); render(); });
+})();
 showView(location.hash.replace("#", "") || "home");
 if(!document.getElementById("homeView").hidden) setTimeout(function(){ document.getElementById("qaUnits").focus({preventScroll:true}); }, 50);
 
