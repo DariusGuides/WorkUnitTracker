@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Work Unit Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#EF1285">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WU Tracker">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Figtree:wght@400;500;600;700;800&display=swap">
@@ -702,8 +708,9 @@ details.acc[open] summary::after{content:"\2212"}
       <div class="game-foot" id="gameFoot"></div>
       <div class="hour-strip" id="hourStrip"></div>
       <div class="btn-row">
-        <button type="button" class="btn btn-outline" id="undoBtn">↶ Undo</button>
-        <button type="button" class="btn btn-outline" id="clearHourBtn">🗑️ Clear hour</button>
+        <button type="button" class="btn btn-outline" id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
+        <button type="button" class="btn btn-outline" id="redoBtn" title="Redo (Ctrl+Y)">↷ Redo</button>
+        <button type="button" class="btn btn-outline" id="clearHourBtn">🔄 Reset hour</button>
         <button type="button" class="btn btn-primary" id="finishDayBtn">🏁 Finish &amp; log today</button>
       </div>
       <details class="acc">
@@ -904,7 +911,7 @@ var RATES = [
   {id:"cs_long", label:"CS call",        sub:"1 min +",        value:1,   emoji:"🎧", hide:1},
   {id:"zerohero",label:"ZeroHero sale",  sub:"signed up",      value:2,   emoji:"🔋"},
   {id:"zhgas",   label:"ZeroHero + gas", sub:"signed up",      value:3,   emoji:"🔋"},
-  {id:"quote",   label:"Quote",          sub:"signed up",      value:1,   emoji:"📝"},
+  {id:"quote",   label:"Quote",          sub:"signed up",      value:1,   emoji:"📝", hide:1},
   {id:"elec",    label:"Phone sign-up",  sub:"electricity",    value:1,   emoji:"⚡"},
   {id:"gas",     label:"Phone sign-up",  sub:"gas",            value:1,   emoji:"🔥"},
   {id:"dual",    label:"Phone sign-up",  sub:"elec + gas",     value:2,   emoji:"⚡"}
@@ -2388,7 +2395,7 @@ function buildCallGrid(){
   var g = document.getElementById("callGrid");
   g.innerHTML = RATES.filter(function(r){ return !r.hide; }).map(function(r){
     return '<button type="button" class="call-btn' + (BIG_CALLS[r.id] ? ' big' : '') + '" data-call="' + r.id + '">' +
-      '<span class="cb-em">' + r.emoji + '</span><span class="cb-l">' + r.label + '<small>' + r.sub + '</small></span><span class="cb-v">+' + r.value + (payOf(r.id) ? '<i class="cb-pay">$' + payOf(r.id) + '</i>' : '') + '</span></button>';
+      '<span class="cb-em">' + r.emoji + '</span><span class="cb-l">' + r.label + '<small>' + r.sub + '</small></span><span class="cb-v">+' + r.value + (CALL_IDS[r.id] ? (csRate() ? '<i class="cb-pay">$' + csRate() + '/WU</i>' : '') : payOf(r.id) ? '<i class="cb-pay">$' + payOf(r.id) + '</i>' : '') + '</span></button>';
   }).join("") + '<button type="button" class="call-btn qsent-btn" data-qsent="1"><span class="cb-em">📨</span><span class="cb-l">Quote sent<small>add NMI / MIRN</small></span><span class="cb-v">+0<i class="cb-pay">$ when signed</i></span></button>';
 }
 function renderGame(){
@@ -2458,9 +2465,10 @@ function renderGame(){
   fin.disabled = dayWU <= 0;
   fin.textContent = logged && logged.source === "hourly" ? "🏁 Update today's log (" + dayWU + ")" : "🏁 Finish & log today";
   var hasTaps = countsWU(c) > 0 || Object.keys(c).length > 0;
-  document.getElementById("undoBtn").disabled = !hasTaps;
+  document.getElementById("undoBtn").disabled = !hasTaps && !hourResets[gameToday() + "|" + pad(gameHour)];
+  document.getElementById("redoBtn").disabled = !hourRedo.length;
   document.getElementById("clearHourBtn").disabled = !hasTaps;
-  document.getElementById("clearHourBtn").textContent = "🗑️ Clear " + hourLabel(gameHour);
+  document.getElementById("clearHourBtn").textContent = "🔄 Reset " + hourLabel(gameHour);
   renderMoneyGoal();
 }
 function gameFloat(btn, text, big){
@@ -2495,6 +2503,7 @@ function gameTap(id, btn){
   Object.keys(state.tapLog).forEach(function(k){ if(k !== today) delete state.tapLog[k]; });   // undo history is for today only
   var tl = state.tapLog[today] || (state.tapLog[today] = {});
   (tl[h] || (tl[h] = [])).push(id);
+  hourRedo = [];
   var nowMs = Date.now();
   gameCombo.n = (nowMs - gameCombo.last < 6*60*1000) ? gameCombo.n + 1 : 1; gameCombo.last = nowMs;
   gameTapCount++;
@@ -2530,9 +2539,22 @@ function gameTap(id, btn){
 }
 function renderTrendIfNeeded(){ if(document.getElementById("statsView") && !document.getElementById("statsView").hidden) renderStatsPage(); }
 // Undo takes back the most recent tap in the SELECTED hour (remembered across refreshes)
+var hourRedo = [], hourResets = {};   // redo history + last reset of each hour (this session)
 function gameUndoLast(){
   var iso = gameToday(), h = pad(gameHour);
   var c = state.hourly && state.hourly[iso] && state.hourly[iso][h];
+  var snap = hourResets[iso + "|" + h];
+  if((!c || !Object.keys(c).length) && snap){
+    if(!state.hourly[iso]) state.hourly[iso] = {};
+    state.hourly[iso][h] = JSON.parse(snap.counts);
+    if(!state.tapLog) state.tapLog = {}; if(!state.tapLog[iso]) state.tapLog[iso] = {};
+    state.tapLog[iso][h] = JSON.parse(snap.log);
+    delete hourResets[iso + "|" + h];
+    hourRedo.push({type:"reset", iso:iso, h:h});
+    syncLoggedToday(iso); saveState(); sfxUndo();
+    toast("Reset undone — " + hourLabel(gameHour) + " is back");
+    renderGame(); return;
+  }
   if(!c || !Object.keys(c).length){ toast("Nothing to undo in " + hourLabel(gameHour)); return; }
   var log = (state.tapLog && state.tapLog[iso] && state.tapLog[iso][h]) || [], id = null;
   while(log.length && !id){ var cand = log.pop(); if(c[cand] > 0) id = cand; }
@@ -2540,6 +2562,7 @@ function gameUndoLast(){
   if(!id) return;
   c[id]--; if(c[id] <= 0) delete c[id];
   if(!Object.keys(c).length) delete state.hourly[iso][h];
+  hourRedo.push({type:"tap", iso:iso, h:h, id:id});
   syncLoggedToday(iso);
   saveState(); sfxUndo();
   var r = RATES.filter(function(x){ return x.id === id; })[0];
@@ -2547,16 +2570,32 @@ function gameUndoLast(){
   gameCombo.n = Math.max(0, gameCombo.n - 1);
   renderGame();
 }
+function gameRedo(){
+  var a = hourRedo.pop(); if(!a){ toast("Nothing to redo"); return; }
+  if(a.iso !== gameToday()){ hourRedo = []; toast("Nothing to redo"); return; }
+  if(+a.h !== gameHour){ gameHour = +a.h; }
+  if(a.type === "reset"){ gameClearHour(); return; }
+  if(!state.hourly[a.iso]) state.hourly[a.iso] = {};
+  var c = state.hourly[a.iso][a.h] || (state.hourly[a.iso][a.h] = {});
+  c[a.id] = (c[a.id] || 0) + 1;
+  if(!state.tapLog) state.tapLog = {}; if(!state.tapLog[a.iso]) state.tapLog[a.iso] = {};
+  (state.tapLog[a.iso][a.h] || (state.tapLog[a.iso][a.h] = [])).push(a.id);
+  syncLoggedToday(a.iso); saveState(); sfxCoin(.5);
+  var r = RATES.filter(function(x){ return x.id === a.id; })[0];
+  toast("Redo: added 1 × " + r.label + " (" + r.sub + ") to " + hourLabel(gameHour));
+  renderGame();
+}
 function gameClearHour(){
   var iso = gameToday(), h = pad(gameHour);
   var c = state.hourly && state.hourly[iso] && state.hourly[iso][h];
   if(!c || !Object.keys(c).length) return;
-  if(!confirm("Clear " + hourLabel(gameHour) + "–" + hourLabel(gameHour + 1) + "? This removes all " + countsWU(c) + " WU tapped in that hour.")) return;
+  hourResets[iso + "|" + h] = {counts:JSON.stringify(c), log:JSON.stringify((state.tapLog && state.tapLog[iso] && state.tapLog[iso][h]) || [])};
+  hourRedo = hourRedo.filter(function(x){ return !(x.iso === iso && x.h === h); });
   delete state.hourly[iso][h];
   if(state.tapLog && state.tapLog[iso]) delete state.tapLog[iso][h];
   syncLoggedToday(iso);
   saveState(); sfxUndo();
-  toast("Cleared " + hourLabel(gameHour));
+  toast("Reset " + hourLabel(gameHour) + " to 0 — press Undo to bring it back");
   gameCombo.n = 0;
   renderGame();
 }
@@ -2616,6 +2655,14 @@ document.getElementById("hourStrip").addEventListener("click", function(e){
 });
 document.getElementById("undoBtn").addEventListener("click", gameUndoLast);
 document.getElementById("clearHourBtn").addEventListener("click", gameClearHour);
+document.getElementById("redoBtn").addEventListener("click", gameRedo);
+document.addEventListener("keydown", function(e){
+  var tg = e.target && e.target.tagName; if(tg === "INPUT" || tg === "TEXTAREA" || tg === "SELECT") return;
+  var gv = document.getElementById("undoBtn"); if(!gv || !gv.offsetParent || !(e.ctrlKey || e.metaKey)) return;
+  var k = e.key.toLowerCase();
+  if(k === "z" && !e.shiftKey){ e.preventDefault(); gameUndoLast(); }
+  else if(k === "y" || (k === "z" && e.shiftKey)){ e.preventDefault(); gameRedo(); }
+});
 document.getElementById("finishDayBtn").addEventListener("click", gameFinishDay);
 document.getElementById("sfxToggle").addEventListener("click", function(){
   if(!state.prefs) state.prefs = {};
@@ -3076,6 +3123,8 @@ function playVoice(id){
 /* ================= Sales: $ goal, quotes, forecast (merged from the Sales Tracker) ================= */
 var PAY_DEFAULT = {short:0, medium:0, long:0, cs_short:3, cs_long:3, zerohero:20, zhgas:30, quote:6, elec:10, gas:10, dual:20};
 var PHONE_IDS = ["elec","gas","dual","zerohero","zhgas"];
+var CALL_IDS = {short:1, medium:1, long:1, cs_short:1, cs_long:1};
+function csRate(){ return payOf("cs_long"); } /* $ paid for every whole WU earned from calls */
 function salesCfg(){
   if(!state.sales) state.sales = {goal:250, salesGoal:30, minsPhone:19, minsQuote:5, minsCs:4, pay:{}};
   if(!state.sales.minsV){ if(state.sales.minsPhone === 15) state.sales.minsPhone = 19; if(state.sales.minsCs === 6) state.sales.minsCs = 4; state.sales.minsV = 2; }
@@ -3087,15 +3136,17 @@ function payOf(id){ return +salesCfg().pay[id] || 0; }
 function money(n){ n = Math.round(+n || 0); return (n < 0 ? "-$" : "$") + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 function money2(n){ n = +n || 0; return Math.round(n) === +n.toFixed(2) ? money(n) : "$" + n.toFixed(2); }
 function dayMoney(iso){
-  var d = hourlyFor(iso), o = {earned:0, phoneSales:0, cs:0, quotesSigned:0, wu:hourlyDayWU(iso), activeHours:0};
+  var d = hourlyFor(iso), o = {earned:0, phoneSales:0, cs:0, quotesSigned:0, wu:hourlyDayWU(iso), activeHours:0}, callWU = 0;
   Object.keys(d).forEach(function(h){
     var c = d[h], any = false;
-    Object.keys(c).forEach(function(id){ var n = +c[id] || 0; if(n > 0) any = true; o.earned += n * payOf(id); });
+    Object.keys(c).forEach(function(id){ var n = +c[id] || 0; if(n > 0) any = true;
+      if(CALL_IDS[id]){ var rt = RATES.filter(function(x){ return x.id === id; })[0]; callWU += n * (rt ? rt.value : 0); }
+      else o.earned += n * payOf(id); });
     PHONE_IDS.forEach(function(id){ o.phoneSales += +c[id] || 0; });
-    o.cs += (+c.cs_short || 0) + (+c.cs_long || 0);
     o.quotesSigned += +c.quote || 0;
     if(any) o.activeHours++;
   });
+  o.callWU = Math.round(callWU * 10) / 10; o.cs = Math.floor(o.callWU + 1e-9); o.earned += o.cs * csRate();
   return o;
 }
 function daysAgoIso(s){ return Math.round((todayLocal() - parseISO(s)) / 86400000); }
@@ -3118,13 +3169,13 @@ function renderMoneyGoal(){
   document.getElementById("gLeftL").textContent = done ? "over goal 🎉" : "to go today";
   function ms(l, v, of){ var pct = of > 0 ? Math.min(100, v / of * 100) : 0; return '<div class="ms' + (of > 0 && v >= of ? " good" : "") + '"><span class="l">' + l + '</span><span class="v">' + v + (of ? ' <small>/ ' + of + '</small>' : "") + '</span>' + (of ? '<span class="bar"><i style="width:' + pct + '%"></i></span>' : "") + '</div>'; }
   document.getElementById("gStats").innerHTML =
-    '<div class="ms' + (done ? " good" : "") + '"><span class="l">Earned' + (t.cs ? " · 🎧 " + t.cs : "") + '</span><span class="v">' + money2(t.earned) + '</span><span class="bar"><i style="width:' + (frac * 100) + '%"></i></span></div>' +
+    '<div class="ms' + (done ? " good" : "") + '"><span class="l">Earned' + (t.callWU ? " · 📞 " + t.callWU + " WU → " + money(t.cs * csRate()) : "") + '</span><span class="v">' + money2(t.earned) + '</span><span class="bar"><i style="width:' + (frac * 100) + '%"></i></span></div>' +
     ms("Phone sales", t.phoneSales, +s.salesGoal || 0) + ms("Work units", t.wu, +state.goal || 0);
   var msg;
   if(done) msg = "<b>Goal smashed.</b> Everything from here is bonus.";
   else {
     var f = salesForecast(), need = Math.ceil(left / Math.max(1, f.phAvg));
-    msg = "About <b>" + need + " more phone sign-up" + (need === 1 ? "" : "s") + "</b> at your average of " + money2(Math.round(f.phAvg * 100) / 100) + (payOf("cs_long") > 0 ? " (or " + Math.ceil(left / payOf("cs_long")) + " CS calls)" : "") + ".";
+    msg = "About <b>" + need + " more phone sign-up" + (need === 1 ? "" : "s") + "</b> at your average of " + money2(Math.round(f.phAvg * 100) / 100) + (payOf("cs_long") > 0 ? " (or " + Math.ceil(left / payOf("cs_long")) + " WU of calls)" : "") + ".";
     if(t.activeHours >= 1 && t.earned > 0){
       var proj = t.earned / t.activeHours * standardHours();
       msg += " At this pace you'll finish on <b>" + money(proj) + "</b>" + (proj >= goal ? " ✅" : " — " + money(goal - proj) + " short") + ".";
@@ -3248,7 +3299,7 @@ function renderSales(){
   if(f.be != null) v += "<br>" + (f.be > 1 ? "At these times quotes can't beat the phone, even if every one signs." : "Quotes only beat the phone if more than <b>" + Math.round(f.be * 100) + "%</b> sign up.") + " " + (f.conv == null ? "(Need 5+ quotes with a result to use your real rate — guessing 30%.)" : "You're at <b>" + Math.round(f.conv * 100) + "%</b> (" + f.signed + " of " + f.decided + ").");
   v += "<br>Work units per hour: phone ≈ <b>" + round1(f.phoneWuHr) + "</b>, CS ≈ <b>" + round1(f.csWuHr) + "</b> (you need " + round1(perHourTarget()) + "/hr for " + state.goal + " a day). Quotes add no work units until the customer signs — then 1 WU each.";
   v += "<br>Based on " + s.minsPhone + " min per phone sale (calls run 8–30 min), " + s.minsCs + " min per CS call (incl. missed calls) and " + s.minsQuote + " min per quote. Change these in Sales settings.";
-  if(left > 0) v += "<br>To hit " + money(s.goal) + " today: <b>" + Math.ceil(left / Math.max(1, f.phAvg)) + " more phone sign-ups</b>" + (payOf("cs_long") ? " or <b>" + Math.ceil(left / payOf("cs_long")) + " CS calls</b>" : "") + ".";
+  if(left > 0) v += "<br>To hit " + money(s.goal) + " today: <b>" + Math.ceil(left / Math.max(1, f.phAvg)) + " more phone sign-ups</b>" + (payOf("cs_long") ? " or <b>" + Math.ceil(left / payOf("cs_long")) + " WU of calls</b>" : "") + ".";
   document.getElementById("fcVerdict").innerHTML = v;
   var head = best === "phone" ? "📞 Stay on the phones" : best === "quote" ? "📨 Keep sending quotes" : "🎧 CS calls pay best right now";
   document.getElementById("fcHead").innerHTML = esc(head) + (left > 0 ? '<small>' + Math.ceil(left / Math.max(1, f.phAvg)) + ' more phone sign-ups to hit ' + money(s.goal) + ' today</small>' : '<small>' + money(s.goal) + ' goal hit today 🎉</small>');
@@ -3268,7 +3319,7 @@ function renderSales(){
   // settings
   Array.prototype.forEach.call(document.querySelectorAll("[data-s]"), function(i){ if(document.activeElement !== i) i.value = s[i.getAttribute("data-s")]; });
   var pe = document.getElementById("payEdit");
-  if(!pe.childElementCount) pe.innerHTML = RATES.map(function(r){ return '<span>' + r.emoji + ' ' + r.label + ' <span class="hint">(' + r.sub + ')</span></span><input type="number" min="0" step="0.5" data-pay="' + r.id + '" value="' + payOf(r.id) + '">'; }).join("");
+  if(!pe.childElementCount) pe.innerHTML = '<span>📞 Calls <span class="hint">($ per whole WU)</span></span><input type="number" min="0" step="0.5" data-pay="cs_long" value="' + csRate() + '">' + RATES.filter(function(r){ return !r.hide && !CALL_IDS[r.id]; }).map(function(r){ return '<span>' + r.emoji + ' ' + r.label + ' <span class="hint">(' + r.sub + ')</span></span><input type="number" min="0" step="0.5" data-pay="' + r.id + '" value="' + payOf(r.id) + '">'; }).join("");
   if(aiCache && aiCache.date === gameToday() && !aiBusy) document.getElementById("aiOut").textContent = aiCache.text;
 }
 document.getElementById("salesView").addEventListener("input", function(e){
@@ -3362,5 +3413,6 @@ if(!document.getElementById("homeView").hidden) setTimeout(function(){ document.
 
 })();
 </script>
+<script>if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){ window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }</script>
 </body>
 </html>
