@@ -962,12 +962,16 @@ var RATES = [
   {id:"long",    label:"Call",           sub:"over 4 min",     value:1.1, emoji:"📞"},
   {id:"cs_short",label:"CS call",        sub:"under 1 min",    value:0.2, emoji:"🎧", hide:1},
   {id:"cs_long", label:"CS call",        sub:"1 min +",        value:1,   emoji:"🎧", hide:1},
+  {id:"cs_mark", label:"CS call",        sub:"tap after the call length", value:0, emoji:"🎧"},
+  {id:"cs_t_short", label:"CS call", sub:"under 1 min", value:0, emoji:"🎧", hide:1, base:"short"},
+  {id:"cs_t_medium",label:"CS call", sub:"1–4 min",     value:0, emoji:"🎧", hide:1, base:"medium"},
+  {id:"cs_t_long",  label:"CS call", sub:"over 4 min",  value:0, emoji:"🎧", hide:1, base:"long"},
   {id:"zerohero",label:"ZeroHero sale",  sub:"signed up",      value:2,   emoji:"🔋"},
-  {id:"zhgas",   label:"ZeroHero + gas", sub:"signed up",      value:3,   emoji:"🔋"},
-  {id:"quote",   label:"Quote",          sub:"signed up",      value:1,   emoji:"📝", hide:1},
-  {id:"elec",    label:"Phone sign-up",  sub:"electricity",    value:1,   emoji:"⚡"},
-  {id:"gas",     label:"Phone sign-up",  sub:"gas",            value:1,   emoji:"🔥"},
-  {id:"dual",    label:"Phone sign-up",  sub:"elec + gas",     value:2,   emoji:"⚡"}
+  {id:"zhgas",   label:"ZeroHero + gas", sub:"signed up",      value:3,   emoji:"🔋", hide:1},
+  {id:"quote",   label:"CX used quote",  sub:"per sign-up",    value:1,   emoji:"📝"},
+  {id:"elec",    label:"Electricity sign-up", sub:"over the phone",    value:1,   emoji:"⚡"},
+  {id:"gas",     label:"Gas sign-up",    sub:"over the phone",            value:1,   emoji:"🔥"},
+  {id:"dual",    label:"Elec + gas sign-up", sub:"over the phone",     value:2,   emoji:"⚡", hide:1}
 ];
 
 /* ---------------- date helpers ---------------- */
@@ -2389,6 +2393,10 @@ var PHRASES = {
     medium:   ["Solid call — 0.9 on the board.", "Nice! We don't piss fart.", "Phones won't dial themselves. Keep 'em coming.", "Ripper."],
     cs_short: ["Quick CS call. 0.2 in the bank 🎧", "Customer sorted. Next!", "Short and sweet."],
     cs_long:  ["CS call done — 1 WU 🎧", "Customer service legend.", "Quiet time? Smart. Keep 'em coming."],
+    cs_t_short:  ["CS call — cha-ching 🎧", "Customer sorted. Next!"],
+    cs_t_medium: ["CS call paid 🎧", "Customer service legend."],
+    cs_t_long:   ["Long CS call, nice little earner 🎧", "Customer service legend."],
+    cs_mark:     ["CS call 🎧"],
     long:     ["Long call! 1.1 WU — you love a yarn.", "Marathon call. Bloody legend.", "4 minutes plus. Q's going to hear about this one."],
     zerohero: ["ZERO HERO! 2 WU of pure battery power 🔋", "I owe you a coffee ☕", "That sale smelled AMAZING.", "Keep going this direction and we go crazy in Vietnam! 🇻🇳"],
     quote:    ["Quote signed! Plus 1.", "Nice! We don't piss fart.", "Rack 'em up!"],
@@ -2448,8 +2456,8 @@ function buildCallGrid(){
   var g = document.getElementById("callGrid");
   g.innerHTML = RATES.filter(function(r){ return !r.hide; }).map(function(r){
     return '<button type="button" class="call-btn' + (BIG_CALLS[r.id] ? ' big' : '') + '" data-call="' + r.id + '">' +
-      '<span class="cb-em">' + r.emoji + '</span><span class="cb-l">' + r.label + '<small>' + r.sub + '</small></span><span class="cb-v">+' + r.value + (CALL_IDS[r.id] ? (csRate() ? '<i class="cb-pay">$' + csRate() + '/WU</i>' : '') : payOf(r.id) ? '<i class="cb-pay">$' + payOf(r.id) + '</i>' : '') + '</span></button>';
-  }).join("") + '<button type="button" class="call-btn qsent-btn" data-qsent="1"><span class="cb-em">📨</span><span class="cb-l">Quote sent<small>add NMI / MIRN</small></span><span class="cb-v">+0<i class="cb-pay">$ when signed</i></span></button>';
+      '<span class="cb-em">' + r.emoji + '</span><span class="cb-l">' + r.label + '<small>' + r.sub + '</small></span><span class="cb-v">' + (r.id === "cs_mark" ? "" : "+" + r.value) + (CALL_IDS[r.id] ? '' : r.id === "cs_mark" ? '<i class="cb-pay">$' + csRate() + '/WU</i>' : payOf(r.id) ? '<i class="cb-pay">$' + payOf(r.id) + '</i>' : '') + '</span></button>';
+  }).join("");
 }
 function renderGame(){
   var today = gameToday(), now = new Date().getHours(), target = perHourTarget();
@@ -2491,7 +2499,7 @@ function renderGame(){
 
   // per-button counts for this hour
   Array.prototype.forEach.call(document.querySelectorAll("#callGrid .call-btn"), function(b){
-    var n = c[b.getAttribute("data-call")] || 0, badge = b.querySelector(".cb-n");
+    var bid = b.getAttribute("data-call"), n = bid === "cs_mark" ? (c.cs_t_short || 0) + (c.cs_t_medium || 0) + (c.cs_t_long || 0) : c[bid] || 0, badge = b.querySelector(".cb-n");
     if(n > 0){ if(!badge){ badge = document.createElement("span"); badge.className = "cb-n"; b.appendChild(badge); } badge.textContent = "×" + n; }
     else if(badge) badge.remove();
   });
@@ -2695,8 +2703,21 @@ function gameClockTick(){
 document.getElementById("callGrid").addEventListener("click", function(e){
   var b = e.target.closest(".call-btn"); if(!b) return;
   if(b.hasAttribute("data-qsent")){ openQuote(); return; }
+  var id = b.getAttribute("data-call");
+  if(id === "cs_mark"){
+    var iso = gameToday(), h = pad(gameHour), c = (state.hourly && state.hourly[iso] && state.hourly[iso][h]) || {};
+    var k = csTarget(c, (state.tapLog && state.tapLog[iso] && state.tapLog[iso][h]) || []);
+    if(!k){ toast("Tap the call length first (short, 1–4 min or over 4 min), then 🎧 CS call"); return; }
+    id = "cs_t_" + k;
+    var v = CS_TAG[id];
+    b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+    gameTap(id, null);
+    gameFloat(b, "+" + money2(Math.round(v * csRate() * 100) / 100), false);
+    toast("🎧 CS call (" + RATES.filter(function(x){ return x.id === k; })[0].sub + ") → " + money2(Math.round(v * csRate() * 100) / 100));
+    return;
+  }
   b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
-  gameTap(b.getAttribute("data-call"), b);
+  gameTap(id, b);
 });
 document.getElementById("hourChips").addEventListener("click", function(e){
   var b = e.target.closest(".hchip"); if(!b || b.disabled) return;
@@ -3176,8 +3197,20 @@ function playVoice(id){
 /* ================= Sales: $ goal, quotes, forecast (merged from the Sales Tracker) ================= */
 var PAY_DEFAULT = {short:0, medium:0, long:0, cs_short:3, cs_long:3, zerohero:20, zhgas:30, quote:6, elec:10, gas:10, dual:20};
 var PHONE_IDS = ["elec","gas","dual","zerohero","zhgas"];
-var CALL_IDS = {short:1, medium:1, long:1, cs_short:1, cs_long:1};
-function csRate(){ return payOf("cs_long"); } /* $ paid for every whole WU earned from calls */
+var CALL_IDS = {short:1, medium:1, long:1};
+var CS_TAG = {cs_t_short:0.2, cs_t_medium:0.9, cs_t_long:1.1};   /* a call length marked as CS: pays $ per WU of that call */
+function csRate(){ return payOf("cs_short"); } /* $ per WU for CS calls */
+/* which call in this hour the CS button applies to: the latest call-length tap not already marked CS */
+function csTarget(c, log){
+  var left = {}; ["short","medium","long"].forEach(function(k){ left[k] = (c[k] || 0) - (c["cs_t_" + k] || 0); });
+  var used = {short:0, medium:0, long:0};
+  for(var i = log.length - 1; i >= 0; i--){ var k = log[i];
+    if(k && k.indexOf("cs_t_") === 0){ used[k.slice(5)]++; continue; }
+    if(left[k] == null) continue;
+    if(used[k] > 0){ used[k]--; continue; }
+    if(left[k] > 0) return k; }
+  return ["long","medium","short"].filter(function(k){ return left[k] > 0; })[0] || null;
+}
 function salesCfg(){
   if(!state.sales) state.sales = {goal:250, salesGoal:30, minsPhone:19, minsQuote:5, minsCs:4, pay:{}};
   if(!state.sales.minsV){ if(state.sales.minsPhone === 15) state.sales.minsPhone = 19; if(state.sales.minsCs === 6) state.sales.minsCs = 4; state.sales.minsV = 2; }
@@ -3193,13 +3226,14 @@ function dayMoney(iso){
   Object.keys(d).forEach(function(h){
     var c = d[h], any = false;
     Object.keys(c).forEach(function(id){ var n = +c[id] || 0; if(n > 0) any = true;
-      if(CALL_IDS[id]){ var rt = RATES.filter(function(x){ return x.id === id; })[0]; callWU += n * (rt ? rt.value : 0); }
-      else o.earned += n * payOf(id); });
+      if(CALL_IDS[id]) return;
+      if(CS_TAG[id] != null){ o.cs += n; callWU += n * CS_TAG[id]; return; }
+      o.earned += n * payOf(id); });
     PHONE_IDS.forEach(function(id){ o.phoneSales += +c[id] || 0; });
     o.quotesSigned += +c.quote || 0;
     if(any) o.activeHours++;
   });
-  o.callWU = Math.round(callWU * 10) / 10; o.cs = Math.floor(o.callWU + 1e-9); o.earned += o.cs * csRate();
+  o.callWU = Math.round(callWU * 10) / 10; o.csPay = Math.round(callWU * csRate() * 100) / 100; o.earned += o.csPay;
   return o;
 }
 function daysAgoIso(s){ return Math.round((todayLocal() - parseISO(s)) / 86400000); }
@@ -3222,13 +3256,13 @@ function renderMoneyGoal(){
   document.getElementById("gLeftL").textContent = done ? "over goal 🎉" : "to go today";
   function ms(l, v, of){ var pct = of > 0 ? Math.min(100, v / of * 100) : 0; return '<div class="ms' + (of > 0 && v >= of ? " good" : "") + '"><span class="l">' + l + '</span><span class="v">' + v + (of ? ' <small>/ ' + of + '</small>' : "") + '</span>' + (of ? '<span class="bar"><i style="width:' + pct + '%"></i></span>' : "") + '</div>'; }
   document.getElementById("gStats").innerHTML =
-    '<div class="ms' + (done ? " good" : "") + '"><span class="l">Earned' + (t.callWU ? " · 📞 " + t.callWU + " WU → " + money(t.cs * csRate()) : "") + '</span><span class="v">' + money2(t.earned) + '</span><span class="bar"><i style="width:' + (frac * 100) + '%"></i></span></div>' +
+    '<div class="ms' + (done ? " good" : "") + '"><span class="l">Earned' + (t.cs ? " · 🎧 " + t.cs + " CS (" + t.callWU + " WU) → " + money2(t.csPay) : "") + '</span><span class="v">' + money2(t.earned) + '</span><span class="bar"><i style="width:' + (frac * 100) + '%"></i></span></div>' +
     ms("Phone sales", t.phoneSales, +s.salesGoal || 0) + ms("Work units", t.wu, +state.goal || 0);
   var msg;
   if(done) msg = "<b>Goal smashed.</b> Everything from here is bonus.";
   else {
     var f = salesForecast(), need = Math.ceil(left / Math.max(1, f.phAvg));
-    msg = "About <b>" + need + " more phone sign-up" + (need === 1 ? "" : "s") + "</b> at your average of " + money2(Math.round(f.phAvg * 100) / 100) + (payOf("cs_long") > 0 ? " (or " + Math.ceil(left / payOf("cs_long")) + " WU of calls)" : "") + ".";
+    msg = "About <b>" + need + " more phone sign-up" + (need === 1 ? "" : "s") + "</b> at your average of " + money2(Math.round(f.phAvg * 100) / 100) + (csRate() > 0 ? " (or " + Math.ceil(left / csRate()) + " WU of CS calls)" : "") + ".";
     if(t.activeHours >= 1 && t.earned > 0){
       var proj = t.earned / t.activeHours * standardHours();
       msg += " At this pace you'll finish on <b>" + money(proj) + "</b>" + (proj >= goal ? " ✅" : " — " + money(goal - proj) + " short") + ".";
@@ -3337,7 +3371,7 @@ function salesForecast(){
     if(q.status === "signed") signed++; else if(q.status === "no") no++; else { pending++; if(daysAgoIso(q.d) > 14) stale++; }
   });
   var decided = signed + no + stale, conv = decided >= 5 ? signed / decided : null, convUse = conv != null ? conv : .3;
-  var phoneHr = phAvg * 60 / Math.max(1, +s.minsPhone), quoteHr = payOf("quote") * convUse * 60 / Math.max(1, +s.minsQuote), csHr = payOf("cs_long") * 60 / Math.max(1, +s.minsCs);
+  var phoneHr = phAvg * 60 / Math.max(1, +s.minsPhone), quoteHr = payOf("quote") * convUse * 60 / Math.max(1, +s.minsQuote), csHr = csRate() * 60 / Math.max(1, +s.minsCs);
   return {n:n, phAvg:phAvg, phWu:phWu, signed:signed, no:no, pending:pending, decided:decided, sent30:sent30, conv:conv, convUse:convUse,
     phoneHr:phoneHr, quoteHr:quoteHr, csHr:csHr, phoneWuHr: phWu * 60 / Math.max(1, +s.minsPhone), quoteWuHr: convUse * 60 / Math.max(1, +s.minsQuote), csWuHr: 60 / Math.max(1, +s.minsCs),
     be: payOf("quote") > 0 ? phoneHr * (+s.minsQuote) / 60 / payOf("quote") : null};
@@ -3352,7 +3386,7 @@ function renderSales(){
   if(f.be != null) v += "<br>" + (f.be > 1 ? "At these times quotes can't beat the phone, even if every one signs." : "Quotes only beat the phone if more than <b>" + Math.round(f.be * 100) + "%</b> sign up.") + " " + (f.conv == null ? "(Need 5+ quotes with a result to use your real rate — guessing 30%.)" : "You're at <b>" + Math.round(f.conv * 100) + "%</b> (" + f.signed + " of " + f.decided + ").");
   v += "<br>Work units per hour: phone ≈ <b>" + round1(f.phoneWuHr) + "</b>, CS ≈ <b>" + round1(f.csWuHr) + "</b> (you need " + round1(perHourTarget()) + "/hr for " + state.goal + " a day). Quotes add no work units until the customer signs — then 1 WU each.";
   v += "<br>Based on " + s.minsPhone + " min per phone sale (calls run 8–30 min), " + s.minsCs + " min per CS call (incl. missed calls) and " + s.minsQuote + " min per quote. Change these in Sales settings.";
-  if(left > 0) v += "<br>To hit " + money(s.goal) + " today: <b>" + Math.ceil(left / Math.max(1, f.phAvg)) + " more phone sign-ups</b>" + (payOf("cs_long") ? " or <b>" + Math.ceil(left / payOf("cs_long")) + " WU of calls</b>" : "") + ".";
+  if(left > 0) v += "<br>To hit " + money(s.goal) + " today: <b>" + Math.ceil(left / Math.max(1, f.phAvg)) + " more phone sign-ups</b>" + (csRate() ? " or <b>" + Math.ceil(left / csRate()) + " WU of CS calls</b>" : "") + ".";
   document.getElementById("fcVerdict").innerHTML = v;
   var head = best === "phone" ? "📞 Stay on the phones" : best === "quote" ? "📨 Keep sending quotes" : "🎧 CS calls pay best right now";
   document.getElementById("fcHead").innerHTML = esc(head) + (left > 0 ? '<small>' + Math.ceil(left / Math.max(1, f.phAvg)) + ' more phone sign-ups to hit ' + money(s.goal) + ' today</small>' : '<small>' + money(s.goal) + ' goal hit today 🎉</small>');
@@ -3372,7 +3406,7 @@ function renderSales(){
   // settings
   Array.prototype.forEach.call(document.querySelectorAll("[data-s]"), function(i){ if(document.activeElement !== i) i.value = s[i.getAttribute("data-s")]; });
   var pe = document.getElementById("payEdit");
-  if(!pe.childElementCount) pe.innerHTML = '<span>📞 Calls <span class="hint">($ per whole WU)</span></span><input type="number" min="0" step="0.5" data-pay="cs_long" value="' + csRate() + '">' + RATES.filter(function(r){ return !r.hide && !CALL_IDS[r.id]; }).map(function(r){ return '<span>' + r.emoji + ' ' + r.label + ' <span class="hint">(' + r.sub + ')</span></span><input type="number" min="0" step="0.5" data-pay="' + r.id + '" value="' + payOf(r.id) + '">'; }).join("");
+  if(!pe.childElementCount) pe.innerHTML = '<span>🎧 CS calls <span class="hint">($ per WU)</span></span><input type="number" min="0" step="0.5" data-pay="cs_short" value="' + csRate() + '">' + RATES.filter(function(r){ return !r.hide && !CALL_IDS[r.id]; }).map(function(r){ return '<span>' + r.emoji + ' ' + r.label + ' <span class="hint">(' + r.sub + ')</span></span><input type="number" min="0" step="0.5" data-pay="' + r.id + '" value="' + payOf(r.id) + '">'; }).join("");
   if(aiCache && aiCache.date === gameToday() && !aiBusy) document.getElementById("aiOut").textContent = aiCache.text;
 }
 document.getElementById("salesView").addEventListener("input", function(e){
